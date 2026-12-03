@@ -1,3 +1,4 @@
+import { languages, type Language } from "./languages";
 import {
   LanguagePackRequiredError,
   UnsupportedLanguagePairError,
@@ -10,7 +11,8 @@ export class IncomingTranslationController {
 
   constructor(
     private readonly adapter: WhatsAppDomAdapter,
-    private readonly engine: TranslationEngine
+    private readonly engine: TranslationEngine,
+    private readonly target: Language = "zh"
   ) {}
 
   start(): void {
@@ -53,13 +55,14 @@ export class IncomingTranslationController {
 
     try {
       const detection = await this.engine.detect(text);
+      if (!this.active) return;
       if (!detection) {
         this.renderRetry(message, "无法识别这条消息的语言。");
         return;
       }
 
       const source = detection.language;
-      if (source === "zh") {
+      if (source === this.target) {
         this.adapter.removeIncomingUI(message);
         this.adapter.setMessageState(message, "skipped", source);
         return;
@@ -67,24 +70,25 @@ export class IncomingTranslationController {
 
       this.adapter.renderIncomingLoading(
         message,
-        `正在将 ${source} 翻译成中文…`
+        `正在将 ${source} 翻译成${languages[this.target]}…`
       );
       try {
-        const translated = await this.engine.translate(text, source, "zh");
-        if (!message.isConnected) {
+        const translated = await this.engine.translate(text, source, this.target);
+        if (!this.active || !message.isConnected) {
           return;
         }
-        this.adapter.renderIncomingTranslation(message, translated);
+        this.adapter.renderIncomingTranslation(message, translated, languages[this.target]);
         this.adapter.setMessageState(message, "translated", source);
       } catch (error) {
+        if (!this.active) return;
         if (error instanceof LanguagePackRequiredError) {
-          this.renderLanguagePackAction(message, text, source);
+          this.renderLanguagePackAction(message, source);
           return;
         }
         if (error instanceof UnsupportedLanguagePairError) {
           this.adapter.renderIncomingStatus(
             message,
-            `暂不支持 ${source} → 中文。`,
+            `暂不支持 ${source} → ${languages[this.target]}。`,
             { error: true }
           );
           this.adapter.setMessageState(message, "unsupported", source);
@@ -93,13 +97,13 @@ export class IncomingTranslationController {
         throw error;
       }
     } catch (error) {
+      if (!this.active) return;
       this.renderRetry(message, humanizeError(error));
     }
   }
 
   private renderLanguagePackAction(
     message: HTMLElement,
-    _text: string,
     sourceLanguage: string
   ): void {
     this.adapter.setMessageState(
@@ -117,17 +121,20 @@ export class IncomingTranslationController {
           try {
             await this.engine.preparePair(
               sourceLanguage,
-              "zh",
+              this.target,
               (progress) => {
+                if (!this.active) return;
                 this.adapter.setInlineActionBusy(
                   message,
                   `下载 ${Math.round(progress.loaded * 100)}%`
                 );
               }
             );
+            if (!this.active) return;
             this.adapter.resetAwaitingLanguage(sourceLanguage);
             this.scan();
           } catch (error) {
+            if (!this.active) return;
             this.adapter.setMessageState(message, "error", sourceLanguage);
             this.adapter.renderIncomingStatus(
               message,

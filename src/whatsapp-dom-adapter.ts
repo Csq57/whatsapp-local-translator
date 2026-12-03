@@ -1,3 +1,5 @@
+import { linksIn, proseWithoutLinks } from "./links";
+
 export type MessageTranslationState =
   | "processing"
   | "translated"
@@ -94,10 +96,7 @@ export class WhatsAppDomAdapter {
   }
 
   isTranslatableText(text: string): boolean {
-    const withoutLinks = text
-      .replace(/https?:\/\/\S+/giu, " ")
-      .replace(/\bwww\.\S+/giu, " ");
-    return /\p{L}/u.test(withoutLinks);
+    return /\p{L}/u.test(proseWithoutLinks(text));
   }
 
   getMessageState(
@@ -150,15 +149,27 @@ export class WhatsAppDomAdapter {
 
   renderIncomingTranslation(
     message: HTMLElement,
-    translatedText: string
+    translatedText: string,
+    targetLabel = "中文"
   ): void {
     const container = this.ensureIncomingContainer(message);
     const label = document.createElement("span");
     label.className = "wa-lt-label";
-    label.textContent = "中文";
+    label.textContent = targetLabel;
 
     const translation = document.createElement("span");
-    translation.textContent = translatedText;
+    let offset = 0;
+    for (const link of linksIn(translatedText)) {
+      if (!/^https?:\/\//i.test(link.raw)) continue;
+      const anchor = document.createElement("a");
+      anchor.textContent = link.raw;
+      anchor.setAttribute("href", link.raw);
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      translation.append(translatedText.slice(offset, link.index), anchor);
+      offset = link.lastIndex;
+    }
+    translation.append(translatedText.slice(offset));
     container.replaceChildren(label, translation);
   }
 

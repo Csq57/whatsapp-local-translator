@@ -11,12 +11,10 @@ export class OnboardingBanner {
     this.setAction("启用并下载", onEnable);
   }
 
-  showProgress(message: string, percent?: number): void {
+  showProgress(message: string, details: string): void {
     this.mount();
     this.setMessage(message);
-    this.setProgress(
-      percent === undefined ? "正在准备…" : `下载进度 ${percent}%`
-    );
+    this.setProgress(details);
     if (this.action) {
       this.action.disabled = true;
       this.action.textContent = "请稍候";
@@ -38,7 +36,7 @@ export class OnboardingBanner {
   showSuccess(): void {
     this.mount();
     this.setMessage("本地翻译已启用。");
-    this.setProgress("来信将译成中文；使用“译成英文”按钮发送译文。");
+    this.setProgress("可以在聊天输入框旁选择来信和草稿的目标语言。");
     if (this.action) {
       this.action.remove();
       this.action = undefined;

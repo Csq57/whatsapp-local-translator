@@ -217,3 +217,15 @@
 .wa-lt-toast--error {
   color: var(--wa-lt-danger);
 }
+.wa-lt-onboarding__progress { white-space: pre-line; }
+.wa-lt-composer-slot { flex-wrap: wrap; gap: 6px; }
+.wa-lt-composer-slot label { font: 12px/1.4 system-ui, sans-serif; color: var(--wa-lt-text); }
+.wa-lt-composer-slot select {
+  margin-inline-start: 4px;
+  padding: 4px;
+  max-width: 9em;
+  color: var(--wa-lt-text);
+  background: var(--wa-lt-surface);
+  border: 1px solid var(--wa-lt-border);
+  border-radius: 5px;
+}

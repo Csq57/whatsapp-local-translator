@@ -53,6 +53,15 @@ describe("WhatsAppDomAdapter", () => {
     ).toContain("你好");
   });
 
+  it("renders the exact mixed-case URL in both translated link text and destination", () => {
+    const message = adapter.findIncomingMessages()[0]!;
+    const url = "https://example.com/AA%2Fb?ID=Xy&Mode=A#Top";
+    adapter.renderIncomingTranslation(message, "请看" + url, "中文");
+    const anchor = message.querySelector('[data-wa-local-translator="incoming"] a');
+    expect(anchor?.textContent).toBe(url);
+    expect(anchor?.getAttribute("href")).toBe(url);
+  });
+
   it("does not treat links or emoji-only messages as translatable", () => {
     expect(adapter.isTranslatableText("https://example.com 😀")).toBe(false);
     expect(adapter.isTranslatableText("😀🎉")).toBe(false);

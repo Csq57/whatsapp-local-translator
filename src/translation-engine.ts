@@ -1,3 +1,5 @@
+import { proseWithoutLinks, translateKeepingLinks } from "./links";
+import { openModel } from "./model-session";
 import {
   getBrowserAI,
   type LanguageDetectionResult,
@@ -15,6 +17,7 @@ export interface Detection {
 export interface TranslationProgress {
   kind: "detector" | "language-pair";
   loaded: number;
+  ready?: boolean;
   sourceLanguage?: string;
   targetLanguage?: string;
 }
@@ -100,26 +103,26 @@ export class BrowserTranslationEngine implements TranslationEngine {
   async prepareCore(onProgress?: ProgressCallback): Promise<void> {
     const ai = this.requireAI();
 
-    const detectorPromise = ai.LanguageDetector.create({
-      monitor: this.progressMonitor(onProgress, { kind: "detector" })
+    const detector = openModel(
+      () => ai.LanguageDetector.create({
+        monitor: this.progressMonitor(onProgress, { kind: "detector" })
+      }),
+      () => ai.LanguageDetector.availability()
+    ).then(session => {
+      this.detector = session;
+      onProgress?.({ kind: "detector", loaded: 1, ready: true });
     });
-    const englishToChinese = this.createTranslator(
-      "en",
-      "zh",
-      onProgress
-    );
-    const chineseToEnglish = this.createTranslator(
-      "zh",
-      "en",
-      onProgress
-    );
 
-    const [detector] = await Promise.all([
-      detectorPromise,
-      englishToChinese,
-      chineseToEnglish
+    // Both directions use the same Chrome pack. Start its download in the
+    // click handler and open the reverse session once the pack is installed.
+    const pair = async (sourceLanguage: string, targetLanguage: string) => {
+      await this.createTranslator(sourceLanguage, targetLanguage, onProgress);
+      onProgress?.({ kind: "language-pair", sourceLanguage, targetLanguage, loaded: 1, ready: true });
+    };
+    await Promise.all([
+      detector,
+      pair("en", "zh").then(() => pair("zh", "en"))
     ]);
-    this.detector = detector;
   }
 
   async initializeAvailableCore(): Promise<void> {
@@ -131,7 +134,7 @@ export class BrowserTranslationEngine implements TranslationEngine {
   }
 
   async detect(text: string): Promise<Detection | null> {
-    const normalizedText = text.trim();
+    const normalizedText = proseWithoutLinks(text);
     if (!normalizedText) {
       return null;
     }
@@ -205,7 +208,7 @@ export class BrowserTranslationEngine implements TranslationEngine {
       }
 
       const translator = await this.getAvailableTranslator(source, target);
-      const translated = (await translator.translate(normalizedText)).trim();
+      const translated = await translateKeepingLinks(normalizedText, part => translator.translate(part));
       this.translationCache.set(cacheKey, translated);
       return translated;
     });
@@ -268,7 +271,7 @@ export class BrowserTranslationEngine implements TranslationEngine {
     }
 
     const ai = this.requireAI();
-    const promise = ai.Translator.create({
+    const promise = openModel(() => ai.Translator.create({
       sourceLanguage: source,
       targetLanguage: target,
       monitor: this.progressMonitor(onProgress, {
@@ -276,7 +279,7 @@ export class BrowserTranslationEngine implements TranslationEngine {
         sourceLanguage: source,
         targetLanguage: target
       })
-    })
+    }), () => ai.Translator.availability({ sourceLanguage: source, targetLanguage: target }))
       .then((translator) => {
         this.translators.set(key, translator);
         this.translatorPromises.delete(key);
@@ -293,7 +296,7 @@ export class BrowserTranslationEngine implements TranslationEngine {
 
   private progressMonitor(
     onProgress: ProgressCallback | undefined,
-    context: Omit<TranslationProgress, "loaded">
+    context: Omit<TranslationProgress, "loaded" | "ready">
   ): ((monitor: ModelDownloadMonitor) => void) | undefined {
     if (!onProgress) {
       return undefined;

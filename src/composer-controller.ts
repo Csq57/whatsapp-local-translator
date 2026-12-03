@@ -1,3 +1,5 @@
+import { proseWithoutLinks } from "./links";
+import { languages, type Language } from "./languages";
 import {
   LanguagePackRequiredError,
   UnsupportedLanguagePairError,
@@ -31,7 +33,9 @@ export class ComposerTranslationController {
 
   constructor(
     private readonly adapter: WhatsAppDomAdapter,
-    private readonly engine: TranslationEngine
+    private readonly engine: TranslationEngine,
+    private readonly target: Language = "en",
+    private readonly mountSelectors?: (slot: HTMLElement) => void
   ) {}
 
   start(): void {
@@ -63,11 +67,12 @@ export class ComposerTranslationController {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "wa-lt-button wa-lt-translate-button";
-    button.textContent = "译成英文";
-    button.title = "翻译为英文并预览（Ctrl+Enter）";
+    button.textContent = `译成${languages[this.target]}`;
+    button.title = `翻译为${languages[this.target]}并预览（Ctrl+Enter）`;
     button.addEventListener("click", () => {
       void this.beginTranslation();
     });
+    this.mountSelectors?.(slot);
     slot.append(button);
 
     if (this.adapter.insertComposerControl(slot)) {
@@ -86,15 +91,21 @@ export class ComposerTranslationController {
       return;
     }
 
+    if (!proseWithoutLinks(original)) {
+      this.renderPreview(original, original);
+      return;
+    }
+
     this.setBusy(true);
     try {
       const detection = await this.engine.detect(original);
+      if (!this.active) return;
       if (!detection) {
         throw new Error("无法识别草稿语言，请修改后重试。");
       }
       await this.translateWithDetection(original, detection);
     } catch (error) {
-      this.showToast(humanizeError(error), true);
+      if (this.active) this.showToast(humanizeError(error), true);
     } finally {
       this.setBusy(false);
     }
@@ -105,21 +116,22 @@ export class ComposerTranslationController {
     detection: Detection
   ): Promise<void> {
     const source = detection.language;
-    if (source === "en") {
+    if (source === this.target) {
       this.renderPreview(original, original);
       return;
     }
 
     try {
-      const translated = await this.engine.translate(original, source, "en");
-      this.renderPreview(original, translated);
+      const translated = await this.engine.translate(original, source, this.target);
+      if (this.active) this.renderPreview(original, translated);
     } catch (error) {
+      if (!this.active) return;
       if (error instanceof LanguagePackRequiredError) {
         this.renderLanguagePackPreview(original, source);
         return;
       }
       if (error instanceof UnsupportedLanguagePairError) {
-        throw new Error(`暂不支持 ${source} → 英文。`);
+        throw new Error(`暂不支持 ${source} → ${languages[this.target]}。`);
       }
       throw error;
     }
@@ -135,17 +147,17 @@ export class ComposerTranslationController {
     );
     const status = document.createElement("div");
     status.className = "wa-lt-preview__status";
-    status.textContent = `首次使用 ${sourceLanguage} → 英文，需要先下载语言包。`;
+    status.textContent = `首次使用 ${sourceLanguage} → ${languages[this.target]}，需要先下载语言包。`;
 
     const actions = this.actionsContainer();
     const cancel = this.secondaryButton("取消", () => this.closePreview());
     const download = this.primaryButton("下载并继续", async () => {
       download.disabled = true;
-      download.textContent = "下载 0%";
+      download.textContent = "等待浏览器下载…";
       try {
         await this.engine.preparePair(
           sourceLanguage,
-          "en",
+          this.target,
           (progress) => {
             download.textContent = `下载 ${Math.round(progress.loaded * 100)}%`;
           }
@@ -153,9 +165,9 @@ export class ComposerTranslationController {
         const translated = await this.engine.translate(
           original,
           sourceLanguage,
-          "en"
+          this.target
         );
-        this.renderPreview(original, translated);
+        if (this.active && panel.isConnected) this.renderPreview(original, translated);
       } catch (error) {
         status.textContent = humanizeError(error);
         status.classList.add("wa-lt-status--error");
@@ -169,11 +181,11 @@ export class ComposerTranslationController {
   }
 
   private renderPreview(original: string, translated: string): void {
-    const panel = this.createPreviewShell("英文预览", original);
+    const panel = this.createPreviewShell(`${languages[this.target]}预览`, original);
     const textarea = document.createElement("textarea");
     textarea.className = "wa-lt-preview__textarea";
     textarea.value = translated;
-    textarea.setAttribute("aria-label", "可编辑的英文译文");
+    textarea.setAttribute("aria-label", `可编辑的${languages[this.target]}译文`);
 
     const status = document.createElement("div");
     status.className = "wa-lt-preview__status";
@@ -183,10 +195,10 @@ export class ComposerTranslationController {
     const cancel = this.secondaryButton("返回修改", () =>
       this.closePreview()
     );
-    const confirm = this.primaryButton("确认发送英文", async () => {
+    const confirm = this.primaryButton(`确认发送${languages[this.target]}`, async () => {
       const finalText = textarea.value.trim();
       if (!finalText) {
-        status.textContent = "英文译文不能为空。";
+        status.textContent = `${languages[this.target]}译文不能为空。`;
         status.classList.add("wa-lt-status--error");
         return;
       }
@@ -210,7 +222,7 @@ export class ComposerTranslationController {
 
       if (!this.adapter.clickSendButton()) {
         this.closePreview();
-        this.showToast("英文已填入输入框，请点击 WhatsApp 发送按钮。");
+        this.showToast(`${languages[this.target]}已填入输入框，请点击 WhatsApp 发送按钮。`);
         return;
       }
       this.closePreview();
@@ -279,7 +291,7 @@ export class ComposerTranslationController {
     this.busy = busy;
     if (this.translateButton) {
       this.translateButton.disabled = busy;
-      this.translateButton.textContent = busy ? "翻译中…" : "译成英文";
+      this.translateButton.textContent = busy ? "翻译中…" : `译成${languages[this.target]}`;
     }
   }
 

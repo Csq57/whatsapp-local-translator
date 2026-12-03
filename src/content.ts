@@ -1,7 +1,8 @@
+import { languageSelect, type Language } from "./languages";
 import { ComposerTranslationController } from "./composer-controller";
 import { IncomingTranslationController } from "./incoming-controller";
 import { OnboardingBanner } from "./onboarding-banner";
-import { loadSettings, saveSettings } from "./settings";
+import { loadSettings, saveLanguage, saveSettings, type ExtensionSettings } from "./settings";
 import {
   BrowserTranslationEngine,
   UnsupportedBrowserError
@@ -11,14 +12,9 @@ import { WhatsAppDomAdapter } from "./whatsapp-dom-adapter";
 export class WhatsAppLocalTranslatorApp {
   private readonly engine = new BrowserTranslationEngine();
   private readonly adapter = new WhatsAppDomAdapter();
-  private readonly incoming = new IncomingTranslationController(
-    this.adapter,
-    this.engine
-  );
-  private readonly composer = new ComposerTranslationController(
-    this.adapter,
-    this.engine
-  );
+  private incoming!: IncomingTranslationController;
+  private composer!: ComposerTranslationController;
+  private settings!: ExtensionSettings;
   private readonly banner = new OnboardingBanner();
   private observer?: MutationObserver;
   private active = false;
@@ -41,8 +37,12 @@ export class WhatsAppLocalTranslatorApp {
       return;
     }
 
-    const settings = await loadSettings();
-    if (!settings.onboardingComplete) {
+    this.settings = await loadSettings();
+    if (!this.settings.onboardingComplete) {
+      if (this.settings.requested) {
+        await this.enableLocalTranslation();
+        return;
+      }
       this.showEnablePrompt();
       return;
     }
@@ -51,7 +51,8 @@ export class WhatsAppLocalTranslatorApp {
       await this.engine.initializeAvailableCore();
       this.activate();
     } catch {
-      await saveSettings({ onboardingComplete: false });
+      this.settings.onboardingComplete = false;
+      await saveSettings(this.settings);
       this.showEnablePrompt();
     }
   }
@@ -59,8 +60,8 @@ export class WhatsAppLocalTranslatorApp {
   stop(): void {
     this.active = false;
     this.observer?.disconnect();
-    this.incoming.stop();
-    this.composer.stop();
+    this.incoming?.stop();
+    this.composer?.stop();
     this.banner.hide();
   }
 
@@ -78,19 +79,28 @@ export class WhatsAppLocalTranslatorApp {
       return;
     }
 
-    this.banner.showProgress("正在下载本地翻译组件…", 0);
+    const stages = new Map([
+      ["语言检测", "等待浏览器报告"], ["en → zh", "等待浏览器报告"], ["zh → en", "等待语言包"]
+    ]);
+    const display = () => this.banner.showProgress("准备本地翻译", Array.from(
+      stages, ([name, status]) => `${name}　${status}`
+    ).join("\n"));
+    let preparing = true;
+    display();
     try {
-      await this.engine.prepareCore((progress) => {
-        const part =
-          progress.kind === "detector"
-            ? "语言检测"
-            : `${progress.sourceLanguage} → ${progress.targetLanguage}`;
-        this.banner.showProgress(
-          `正在准备 ${part}…`,
-          Math.round(progress.loaded * 100)
-        );
-      });
-      await saveSettings({ onboardingComplete: true });
+      this.settings.requested = true;
+      const saved = saveSettings(this.settings);
+      await Promise.all([saved, this.engine.prepareCore(progress => {
+        if (!preparing) return;
+        const key = progress.kind === "detector" ? "语言检测" : `${progress.sourceLanguage} → ${progress.targetLanguage}`;
+        const percent = Math.floor(progress.loaded * 100);
+        const status = progress.ready ? "已就绪"
+          : percent === 100 ? "下载 100%，正在初始化" : `下载 ${percent}%`;
+        if (stages.get(key) !== "已就绪") stages.set(key, status);
+        display();
+      })]);
+      this.settings.onboardingComplete = true;
+      await saveSettings(this.settings);
       this.activate();
       this.banner.showSuccess();
     } catch (error) {
@@ -101,6 +111,8 @@ export class WhatsAppLocalTranslatorApp {
       this.banner.showError(message, async () => {
         await this.enableLocalTranslation();
       });
+    } finally {
+      preparing = false;
     }
   }
 
@@ -109,9 +121,37 @@ export class WhatsAppLocalTranslatorApp {
       return;
     }
     this.active = true;
-    this.incoming.start();
-    this.composer.start();
+    this.installIncoming();
+    this.installComposer();
     this.scheduleUpdate();
+  }
+
+  private installIncoming(): void {
+    this.incoming?.stop();
+    for (const message of this.adapter.findIncomingMessages()) {
+      this.adapter.removeIncomingUI(message);
+      this.adapter.resetMessageState(message);
+    }
+    this.incoming = new IncomingTranslationController(this.adapter, this.engine, this.settings.incoming);
+    this.incoming.start();
+  }
+
+  private installComposer(): void {
+    this.composer?.stop();
+    this.composer = new ComposerTranslationController(this.adapter, this.engine, this.settings.outgoing, slot => {
+      slot.append(
+        languageSelect("来信译为", this.settings.incoming, value => this.changeLanguage("incoming", value)),
+        languageSelect("草稿译为", this.settings.outgoing, value => this.changeLanguage("outgoing", value))
+      );
+    });
+    this.composer.start();
+  }
+
+  private changeLanguage(direction: "incoming" | "outgoing", value: Language): void {
+    this.settings[direction] = value;
+    void saveLanguage(direction, value);
+    if (direction === "incoming") this.installIncoming();
+    else this.installComposer();
   }
 
   private observePage(): void {
