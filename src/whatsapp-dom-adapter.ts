@@ -259,12 +259,15 @@ export class WhatsAppDomAdapter {
     return true;
   }
 
-  replaceComposerText(text: string): boolean {
+  async replaceComposerText(text: string): Promise<boolean> {
     const composer = this.findComposer();
     if (!composer) {
       return false;
     }
 
+    if (composer.dataset.lexicalEditor === "true") {
+      return this.pasteIntoLexical(composer, text);
+    }
     composer.focus();
     let inserted = false;
     const selection = window.getSelection();
@@ -300,6 +303,32 @@ export class WhatsAppDomAdapter {
       composer.dispatchEvent(event);
     }
     return normalizeText(this.readElementText(composer)) === normalizeText(text);
+  }
+
+  private async pasteIntoLexical(composer: HTMLElement, text: string): Promise<boolean> {
+    const original = this.readElementText(composer);
+    composer.focus();
+    // Returning focus from the preview restores Lexical's old caret asynchronously.
+    await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+    if (document.activeElement !== composer || this.readElementText(composer) !== original) return false;
+    document.execCommand("selectAll");
+    // Lexical synchronizes its model selection on the browser's selectionchange.
+    await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+    const selection = window.getSelection();
+    if (
+      this.findComposer() !== composer || document.activeElement !== composer ||
+      !selection || !composer.contains(selection.anchorNode) ||
+      !composer.contains(selection.focusNode) || normalizeText(selection.toString()) !== original ||
+      this.readElementText(composer) !== original
+    ) return false;
+
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    composer.dispatchEvent(new ClipboardEvent("paste", {
+      bubbles: true, cancelable: true, clipboardData: data
+    }));
+    await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+    return this.findComposer() === composer && this.readElementText(composer) === text;
   }
 
   clickSendButton(): boolean {

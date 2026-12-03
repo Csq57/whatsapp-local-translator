@@ -181,6 +181,7 @@ export class ComposerTranslationController {
   }
 
   private renderPreview(original: string, translated: string): void {
+    const composer = this.adapter.findComposer();
     const panel = this.createPreviewShell(`${languages[this.target]}预览`, original);
     const textarea = document.createElement("textarea");
     textarea.className = "wa-lt-preview__textarea";
@@ -202,7 +203,7 @@ export class ComposerTranslationController {
         status.classList.add("wa-lt-status--error");
         return;
       }
-      if (this.adapter.readComposerText() !== original) {
+      if (!composer || this.adapter.findComposer() !== composer || this.adapter.readComposerText() !== original) {
         status.textContent = "原草稿已变化，请返回后重新翻译。";
         status.classList.add("wa-lt-status--error");
         return;
@@ -210,9 +211,10 @@ export class ComposerTranslationController {
 
       confirm.disabled = true;
       confirm.textContent = "正在发送…";
-      const replaced = this.adapter.replaceComposerText(finalText);
+      const replaced = await this.adapter.replaceComposerText(finalText);
       await nextDomTurn();
-      if (!replaced || this.adapter.readComposerText() !== finalText) {
+      if (!panel.isConnected || !this.active) return;
+      if (!replaced || this.adapter.findComposer() !== composer || this.adapter.readComposerText() !== finalText) {
         status.textContent = "无法安全替换草稿，未执行发送。";
         status.classList.add("wa-lt-status--error");
         confirm.disabled = false;

@@ -12,7 +12,7 @@ AI 可以下载并检查文件。你在桌面 Chrome 138+ 打开 `chrome://exten
 
 ## 自己安装
 
-1. 在 [v0.2.0 下载页](https://github.com/Csq57/whatsapp-local-translator/releases/tag/v0.2.0) 下载 **whatsapp-local-translator-v0.2.0.zip**，解压到长期保留的位置。
+1. 在 [v0.2.1 下载页](https://github.com/Csq57/whatsapp-local-translator/releases/tag/v0.2.1) 下载 **whatsapp-local-translator-v0.2.1.zip**，解压到长期保留的位置。
 2. 按上面的 Chrome 步骤加载解压后的 `extension` 文件夹。这一层里能直接看到 `manifest.json`。
 3. 打开或刷新 [WhatsApp Web](https://web.whatsapp.com/)，自行登录，点击「启用并下载」。首次下载模型需要联网。面板分别显示语言检测和两个翻译方向的状态，百分比来自 Chrome。全部就绪后当前页面会自动启用。
 4. 在自己的聊天中输入「你好，明天几点见？」，点击「译成英文」。看到英文预览后点「返回修改」，原草稿应仍在输入框内。普通 Enter 保留 WhatsApp 的发送行为。

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WhatsApp 本地翻译助手",
   "description": "在 WhatsApp Web 本地翻译来信和草稿，可分别选择目标语言。",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minimum_chrome_version": "138",
   "permissions": ["storage"],
   "content_scripts": [

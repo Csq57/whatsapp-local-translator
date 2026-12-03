@@ -68,17 +68,17 @@ describe("WhatsAppDomAdapter", () => {
     expect(adapter.isTranslatableText("Hello 😀")).toBe(true);
   });
 
-  it("mounts a composer control before send and safely replaces the draft", () => {
+  it("mounts a composer control before send and safely replaces the draft", async () => {
     const control = document.createElement("div");
     control.id = "control";
     expect(adapter.insertComposerControl(control)).toBe(true);
     expect(control.nextElementSibling?.querySelector("button")).not.toBeNull();
 
-    expect(adapter.replaceComposerText("English\nmessage")).toBe(true);
+    expect(await adapter.replaceComposerText("English\nmessage")).toBe(true);
     expect(adapter.readComposerText()).toBe("English\nmessage");
   });
 
-  it("does not dispatch a second input event after execCommand succeeds", () => {
+  it("does not dispatch a second input event after execCommand succeeds", async () => {
     const composer =
       document.querySelector<HTMLElement>('[role="textbox"]')!;
     const inputListener = vi.fn();
@@ -101,7 +101,7 @@ describe("WhatsAppDomAdapter", () => {
     });
 
     try {
-      expect(adapter.replaceComposerText("Hello")).toBe(true);
+      expect(await adapter.replaceComposerText("Hello")).toBe(true);
       expect(adapter.readComposerText()).toBe("Hello");
       expect(inputListener).toHaveBeenCalledOnce();
     } finally {
@@ -119,5 +119,49 @@ describe("WhatsAppDomAdapter", () => {
     const click = vi.spyOn(send, "click");
     expect(adapter.clickSendButton()).toBe(true);
     expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the managed editor to restore its caret before replacing 你好", async () => {
+    const composer = adapter.findComposer()!;
+    composer.dataset.lexicalEditor = "true";
+    composer.textContent = "你好";
+    const select = (collapse: boolean) => {
+      const range = document.createRange();
+      range.selectNodeContents(composer);
+      if (collapse) range.collapse(false);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+    };
+    composer.addEventListener("focus", () => setTimeout(() => select(true), 0));
+    const oldCommand = document.execCommand;
+    Object.defineProperty(document, "execCommand", { configurable: true, value: (cmd: string) => {
+      expect(cmd).toBe("selectAll");
+      select(false);
+      return true;
+    } });
+    vi.stubGlobal("DataTransfer", class {
+      private data = new Map<string, string>();
+      setData(type: string, value: string) { this.data.set(type, value); }
+      getData(type: string) { return this.data.get(type); }
+    });
+    vi.stubGlobal("ClipboardEvent", class extends Event {
+      readonly clipboardData: DataTransfer | null;
+      constructor(type: string, init: ClipboardEventInit) {
+        super(type, init);
+        this.clipboardData = init.clipboardData ?? null;
+      }
+    });
+    composer.addEventListener("paste", event => {
+      if (window.getSelection()?.toString() === "你好") {
+        composer.textContent = event.clipboardData?.getData("text/plain") ?? "";
+      }
+    });
+    try {
+      expect(await adapter.replaceComposerText("Dzień dobry")).toBe(true);
+      expect(composer.textContent).toBe("Dzień dobry");
+    } finally {
+      Object.defineProperty(document, "execCommand", { configurable: true, value: oldCommand });
+      vi.unstubAllGlobals();
+    }
   });
 });

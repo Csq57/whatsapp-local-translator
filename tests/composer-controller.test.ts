@@ -42,7 +42,7 @@ describe("ComposerTranslationController", () => {
     findButton("确认发送英文").click();
     await flushAsync();
 
-    expect(sendClick).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(sendClick).toHaveBeenCalledOnce());
     expect(new WhatsAppDomAdapter().readComposerText()).toBe(
       "Hello, when shall we meet today?"
     );
