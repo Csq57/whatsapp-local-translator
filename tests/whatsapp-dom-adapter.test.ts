@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WhatsAppDomAdapter } from "../src/whatsapp-dom-adapter";
+
+describe("WhatsAppDomAdapter", () => {
+  const adapter = new WhatsAppDomAdapter();
+
+  beforeEach(() => {
+    document.body.innerHTML = `
+      <main>
+        <div class="message-in" id="incoming">
+          <div class="copyable-text">
+            <span class="selectable-text">Hello there</span>
+          </div>
+        </div>
+        <div data-testid="msg-container" id="modern-incoming">
+          <div class="copyable-text">
+            <span data-testid="selectable-text">Modern hello</span>
+          </div>
+        </div>
+        <div data-testid="msg-container" id="modern-outgoing">
+          <span aria-label="You:">You:</span>
+          <div class="copyable-text">
+            <span data-testid="selectable-text">Modern own message</span>
+          </div>
+        </div>
+        <div class="message-out" id="outgoing">
+          <div class="copyable-text">
+            <span class="selectable-text">你好</span>
+          </div>
+        </div>
+      </main>
+      <footer>
+        <div contenteditable="true" role="textbox" data-tab="10">原始草稿</div>
+        <div><button data-testid="compose-btn-send">Send</button></div>
+      </footer>
+    `;
+  });
+
+  it("finds only incoming messages and extracts only original text", () => {
+    const messages = adapter.findIncomingMessages();
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.id).toBe("incoming");
+    expect(messages[1]?.id).toBe("modern-incoming");
+    expect(adapter.extractMessageText(messages[0]!)).toBe("Hello there");
+    expect(adapter.extractMessageText(messages[1]!)).toBe("Modern hello");
+    expect(adapter.findAllMessages()).toHaveLength(4);
+
+    adapter.renderIncomingTranslation(messages[0]!, "你好");
+    expect(adapter.extractMessageText(messages[0]!)).toBe("Hello there");
+    expect(
+      messages[0]?.querySelector('[data-wa-local-translator="incoming"]')
+        ?.textContent
+    ).toContain("你好");
+  });
+
+  it("does not treat links or emoji-only messages as translatable", () => {
+    expect(adapter.isTranslatableText("https://example.com 😀")).toBe(false);
+    expect(adapter.isTranslatableText("😀🎉")).toBe(false);
+    expect(adapter.isTranslatableText("Hello 😀")).toBe(true);
+  });
+
+  it("mounts a composer control before send and safely replaces the draft", () => {
+    const control = document.createElement("div");
+    control.id = "control";
+    expect(adapter.insertComposerControl(control)).toBe(true);
+    expect(control.nextElementSibling?.querySelector("button")).not.toBeNull();
+
+    expect(adapter.replaceComposerText("English\nmessage")).toBe(true);
+    expect(adapter.readComposerText()).toBe("English\nmessage");
+  });
+
+  it("does not dispatch a second input event after execCommand succeeds", () => {
+    const composer =
+      document.querySelector<HTMLElement>('[role="textbox"]')!;
+    const inputListener = vi.fn();
+    composer.addEventListener("input", inputListener);
+    const originalExecCommand = document.execCommand;
+
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: vi.fn((_command: string, _showUi: boolean, value: string) => {
+        composer.textContent = value;
+        composer.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            inputType: "insertText",
+            data: value
+          })
+        );
+        return true;
+      })
+    });
+
+    try {
+      expect(adapter.replaceComposerText("Hello")).toBe(true);
+      expect(adapter.readComposerText()).toBe("Hello");
+      expect(inputListener).toHaveBeenCalledOnce();
+    } finally {
+      Object.defineProperty(document, "execCommand", {
+        configurable: true,
+        value: originalExecCommand
+      });
+    }
+  });
+
+  it("clicks the native send button only when requested", () => {
+    const send = document.querySelector<HTMLButtonElement>(
+      '[data-testid="compose-btn-send"]'
+    )!;
+    const click = vi.spyOn(send, "click");
+    expect(adapter.clickSendButton()).toBe(true);
+    expect(click).toHaveBeenCalledOnce();
+  });
+});

@@ -1,0 +1,219 @@
+:root {
+  --wa-lt-accent: #00a884;
+  --wa-lt-accent-hover: #008f70;
+  --wa-lt-surface: #ffffff;
+  --wa-lt-surface-muted: #f0f2f5;
+  --wa-lt-text: #111b21;
+  --wa-lt-text-muted: #54656f;
+  --wa-lt-border: #d8dfE3;
+  --wa-lt-danger: #d93025;
+  --wa-lt-shadow: 0 8px 28px rgba(11, 20, 26, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wa-lt-surface: #202c33;
+    --wa-lt-surface-muted: #111b21;
+    --wa-lt-text: #e9edef;
+    --wa-lt-text-muted: #aebac1;
+    --wa-lt-border: #3b4a54;
+    --wa-lt-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+}
+
+[data-wa-local-translator="incoming"] {
+  box-sizing: border-box;
+  clear: both;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed color-mix(in srgb, var(--wa-lt-accent) 50%, transparent);
+  color: var(--wa-lt-text);
+  font-size: 0.92em;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wa-lt-label {
+  margin-right: 5px;
+  color: var(--wa-lt-accent);
+  font-size: 0.82em;
+  font-weight: 600;
+}
+
+.wa-lt-status {
+  color: var(--wa-lt-text-muted);
+  font-size: 0.85em;
+}
+
+.wa-lt-status--error {
+  color: var(--wa-lt-danger);
+}
+
+.wa-lt-inline-action,
+.wa-lt-button {
+  appearance: none;
+  border: 0;
+  border-radius: 7px;
+  background: var(--wa-lt-accent);
+  color: #ffffff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.wa-lt-inline-action {
+  margin-left: 8px;
+  padding: 3px 8px;
+  font-size: 0.9em;
+}
+
+.wa-lt-inline-action:hover,
+.wa-lt-button:hover {
+  background: var(--wa-lt-accent-hover);
+}
+
+.wa-lt-inline-action:disabled,
+.wa-lt-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.wa-lt-composer-slot {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  margin: 0 4px;
+}
+
+.wa-lt-translate-button {
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+
+.wa-lt-onboarding {
+  position: fixed;
+  z-index: 2147483646;
+  top: 14px;
+  right: 14px;
+  box-sizing: border-box;
+  display: flex;
+  max-width: min(420px, calc(100vw - 28px));
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--wa-lt-border);
+  border-radius: 10px;
+  background: var(--wa-lt-surface);
+  box-shadow: var(--wa-lt-shadow);
+  color: var(--wa-lt-text);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.wa-lt-onboarding__message {
+  flex: 1;
+}
+
+.wa-lt-onboarding__progress {
+  color: var(--wa-lt-text-muted);
+  font-size: 12px;
+}
+
+.wa-lt-onboarding__action {
+  flex: none;
+  padding: 7px 11px;
+}
+
+.wa-lt-preview {
+  position: fixed;
+  z-index: 2147483645;
+  right: 24px;
+  bottom: 82px;
+  box-sizing: border-box;
+  width: min(560px, calc(100vw - 48px));
+  padding: 14px;
+  border: 1px solid var(--wa-lt-border);
+  border-radius: 12px;
+  background: var(--wa-lt-surface);
+  box-shadow: var(--wa-lt-shadow);
+  color: var(--wa-lt-text);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.wa-lt-preview__title {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.wa-lt-preview__original {
+  max-height: 90px;
+  margin-bottom: 10px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 7px;
+  background: var(--wa-lt-surface-muted);
+  color: var(--wa-lt-text-muted);
+  white-space: pre-wrap;
+}
+
+.wa-lt-preview__textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  padding: 9px 10px;
+  border: 1px solid var(--wa-lt-border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--wa-lt-surface);
+  color: var(--wa-lt-text);
+  font: inherit;
+}
+
+.wa-lt-preview__textarea:focus {
+  border-color: var(--wa-lt-accent);
+}
+
+.wa-lt-preview__status {
+  margin: 8px 0;
+  color: var(--wa-lt-text-muted);
+}
+
+.wa-lt-preview__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.wa-lt-preview__actions .wa-lt-button {
+  padding: 8px 12px;
+}
+
+.wa-lt-button--secondary {
+  border: 1px solid var(--wa-lt-border);
+  background: transparent;
+  color: var(--wa-lt-text);
+}
+
+.wa-lt-button--secondary:hover {
+  background: var(--wa-lt-surface-muted);
+}
+
+.wa-lt-toast {
+  position: fixed;
+  z-index: 2147483647;
+  right: 24px;
+  bottom: 24px;
+  max-width: min(460px, calc(100vw - 48px));
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--wa-lt-surface);
+  box-shadow: var(--wa-lt-shadow);
+  color: var(--wa-lt-text);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+.wa-lt-toast--error {
+  color: var(--wa-lt-danger);
+}
